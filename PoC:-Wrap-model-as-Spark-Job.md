@@ -43,3 +43,10 @@ Any preprocessing steps that are to be applied to the input data are outside of 
 *Input data availability*
 
 In order to have the cluster process this job in orderly fashion, the input data has to be available on the exact same location on the master, worker and submission container. In order to meet this requirement, we opted for a shared volume containing our input data that is mounted to each of the containers.
+
+*Dealing with library dependencies*
+
+Along the way we learned that dealing with library dependencies of your Spark job can be a daunting task. Especially, when dealing with Python packages that have binary dependencies (such as Scikit-Learn and NumPy). 
+
+At the outset, you can only send pure Python-based library dependencies along with your job submit. In turn, Spark ensures that these libraries are installed across the master and workers nodes. However, in case of packages with binary dependencies this doesn’t work. You have to make sure that they are pre-installed on the master and its workers. This in a way restricts the flexibility of our solution as this requires amendments of the master and worker images each time a non-pure Python based library comes into play.
+
