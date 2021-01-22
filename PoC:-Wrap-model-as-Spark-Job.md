@@ -50,3 +50,94 @@ Along the way we learned that dealing with library dependencies of your Spark jo
 
 At the outset, you can only send pure Python-based library dependencies along with your job submit. In turn, Spark ensures that these libraries are installed across the master and workers nodes. However, in case of packages with binary dependencies this doesn’t work. You have to make sure that they are pre-installed on the master and its workers. This in a way restricts the flexibility of our solution as this requires amendments of the master and worker images each time a non-pure Python based library comes into play.
 
+
+## Brain dump
+
+# Excuting a python model as a spark job
+
+Setting up a remote environment for developing a predictive model can be quite time consuming.
+The data needs to be there and the right packages and tooling must be installed.
+Like software engineers, data scientists therefore often tend to prefer a local workflow.
+Gather the data available for the model, open a jupyter notebook and start the feature engineering and model training process.
+
+Some of these models need to run as spark jobs in the end.
+This can be due to infrastructure choices or due to the volume of data that needs to be processed.
+The question we try to answer in this PoC therefore is: what is a good way to get from a locally trained model to proper spark-job?
+
+## Motivation (?) - Investigate Michelangelo PyML
+
+How do they solve this isue?
+What are the constraints (e.g. where are deps installed)
+TODO: Move to introduction
+
+
+## Attempt 1 - Using PySpark
+
+Relevant sources:
+* https://medium.com/@SSKahani/pyspark-applications-dependencies-99415e0df987
+* https://www.python.org/dev/peps/pep-0273/
+* https://stackoverflow.com/questions/44248393/why-is-the-import-of-so-files-from-zip-files-disallowed-in-python
+
+The first attempt is to isolate model loading and the predict function.
+The advantage of this approach is that a model can contain arbitrary user code.
+Let's say we have the following structure:
+
+```
+/project
+  /model
+    load.py   # def load() => None
+    model.py  # def predict(features: Map) => Map 
+```
+
+Both the load and the predict functions can do whatever is needed in the context of making a prediction.
+Feature pre-processing, prediction post-processing, recording model specific meta data, etc.
+
+Open question:
+* If we install model dependencies on the cluster, we use prediction code that
+  depends on e.g. sklearn
+* But, if we install this in a specific directory, which we ship through --py-files, python code that uses sklearn fails to execute.
+
+Is the latter due to the fact that `--py-files` are read dynamically and that c-dependencies cannot be loaded?
+
+```
+sklearn/__check_build/
+  __init__.py
+  _check_build.cpython
+```
+
+```python
+try:
+    from ._check_build import check_build  # noqa
+except ImportError as e:
+    raise_build_error(e)
+```
+
+Spark.addPyfyles cannot read cpython files?
+
+TODO: Find the source code location in spark code base that reads in files passed through `--py-files`.
+Assumption: JVM process which tries to parse plain text python files -> will therefore fail when parsing any other kind of file (like .so).
+
+```
+File f = new File(path.to.file.py)
+String s = f.readAll()
+pythonInterpreter.parse(s)
+```
+
+### Option: PYTHON_PATH
+```
+PYTHON_PATH=x:$PYTHON_PATH spark-submit main.py
+```
+Doesn't work as the dependencies are now only available on the drive where the
+job is submitted and not on all other nodes in the cluster where it will run.
+
+### Option: Yarn
+
+Yarn offer more options to pass dependencies. 
+
+## Attempt 2 -> other kind of serializaitons
+
+* Bundle.ML?
+* Mleap
+* ONNX
+
+Do all result in the abbility to writh a JVM spark job?
